@@ -6,26 +6,21 @@ import jakarta.transaction.Status;
 import jakarta.transaction.SystemException;
 import jakarta.transaction.TransactionManager;
 import jakarta.transaction.Transactional;
-import org.jboss.logging.Logger;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.jbosslog.JBossLog;
 
 /**
  * Each method demonstrates one transaction pitfall. The behaviour is proven in TransactionPitfallsTest
  * by counting AuditLog rows after the call.
  */
 @ApplicationScoped
+@JBossLog
+@RequiredArgsConstructor
 public class TransactionPitfalls {
-
-    private static final Logger LOG = Logger.getLogger(TransactionPitfalls.class);
 
     private final TransactionManager tm;
     private final FraudCheck fraudCheck;
     private final AuditService auditService;
-
-    TransactionPitfalls(TransactionManager tm, FraudCheck fraudCheck, AuditService auditService) {
-        this.tm = tm;
-        this.fraudCheck = fraudCheck;
-        this.auditService = auditService;
-    }
 
     // ---------------------------------------------------------------- #1 self-invocation
 

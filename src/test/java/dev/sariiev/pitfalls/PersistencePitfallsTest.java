@@ -67,6 +67,6 @@ class PersistencePitfallsTest {
 
         CustomerOrder stored = CustomerOrder.findById(id);
         assertEquals(OrderStatus.PAID, stored.status);
-        assertEquals(1, stored.version);
+        assertEquals(1, stored.getVersion());
     }
 }

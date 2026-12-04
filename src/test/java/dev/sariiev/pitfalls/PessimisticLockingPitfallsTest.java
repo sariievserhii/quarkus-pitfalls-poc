@@ -204,7 +204,7 @@ class PessimisticLockingPitfallsTest {
         }
 
         assertEquals(1, failures.size(), "exactly one transaction is chosen as the deadlock victim");
-        assertEquals("40P01", TestData.sqlState(failures.get(0)), TestData.causeChain(failures.get(0)));
+        assertEquals("40P01", TestData.sqlState(failures.getFirst()), TestData.causeChain(failures.getFirst()));
         assertEquals(20, available(a) + available(b));
     }
 
@@ -316,9 +316,12 @@ class PessimisticLockingPitfallsTest {
         return Duration.ofNanos(System.nanoTime() - start).toMillis();
     }
 
+    /** Used inside a lock holder: if the test never releases it, fail loudly instead of silently committing. */
     private static void await(CountDownLatch latch) {
         try {
-            latch.await(30, TimeUnit.SECONDS);
+            if (!latch.await(30, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("latch not released within 30 s");
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

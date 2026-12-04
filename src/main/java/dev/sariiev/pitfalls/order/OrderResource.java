@@ -10,6 +10,7 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import lombok.RequiredArgsConstructor;
 import org.jboss.resteasy.reactive.ResponseStatus;
 
 import java.util.List;
@@ -19,13 +20,10 @@ import java.util.List;
  * where blocking JDBC calls are allowed. See {@code reactive.ThreadingPitfallsResource}.
  */
 @Path("/api/orders")
+@RequiredArgsConstructor
 public class OrderResource {
 
     private final OrderService orders;
-
-    OrderResource(OrderService orders) {
-        this.orders = orders;
-    }
 
     @POST
     @ResponseStatus(201)

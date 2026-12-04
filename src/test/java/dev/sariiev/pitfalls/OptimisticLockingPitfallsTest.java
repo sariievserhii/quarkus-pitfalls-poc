@@ -244,7 +244,7 @@ class OptimisticLockingPitfallsTest {
     }
 
     private static long versionOf(long id) {
-        return load(id).version;
+        return load(id).getVersion();
     }
 
     private static long firstLineId(long orderId) {
@@ -253,6 +253,6 @@ class OptimisticLockingPitfallsTest {
     }
 
     private static boolean isShipped(long lineId) {
-        return QuarkusTransaction.requiringNew().call(() -> OrderLine.<OrderLine>findById(lineId).shipped);
+        return QuarkusTransaction.requiringNew().call(() -> OrderLine.<OrderLine>findById(lineId).isShipped());
     }
 }

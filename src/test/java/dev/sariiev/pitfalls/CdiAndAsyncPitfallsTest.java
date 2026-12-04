@@ -39,8 +39,12 @@ class CdiAndAsyncPitfallsTest {
     @Test
     @DisplayName("#16 @ApplicationScoped is lazy: warm-up must observe StartupEvent")
     void startupObserverWarmsUpEagerly() {
-        assertTrue(eagerCache.isWarm());
-        assertFalse(lazyCache.isWarm());
+        assertTrue(eagerCache.isWarm(), "StartupEvent observer ran at startup");
+
+        // The app is fully started, yet the @PostConstruct "warm-up" has not run: the bean does not exist yet.
+        assertFalse(LazyReferenceDataCache.isCreated());
+        assertTrue(lazyCache.isWarm(), "the first call creates the bean and warms it up, inside this call");
+        assertTrue(LazyReferenceDataCache.isCreated());
     }
 
     @Test

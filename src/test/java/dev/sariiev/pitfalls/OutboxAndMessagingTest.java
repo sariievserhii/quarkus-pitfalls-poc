@@ -74,14 +74,18 @@ class OutboxAndMessagingTest {
 
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        ExecutorService otherPod = Executors.newSingleThreadExecutor();
-        try {
+        // ExecutorService is AutoCloseable since Java 19, and close() WAITS for running tasks. Resources close in
+        // reverse order, so the lock is released first and pod 2 can finish even when an assertion fails.
+        try (ExecutorService otherPod = Executors.newSingleThreadExecutor();
+             AutoCloseable releaseLockOnExit = release::countDown) {
             // "Pod 2" is in the middle of publishing the first event: it holds the row lock.
             Future<?> pod2 = otherPod.submit(() -> QuarkusTransaction.requiringNew().run(() -> {
                 OutboxEvent.find("aggregateId", claimed).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
                 locked.countDown();
                 try {
-                    release.await(30, TimeUnit.SECONDS);
+                    if (!release.await(30, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("the test never released the lock");
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -100,9 +104,6 @@ class OutboxAndMessagingTest {
             pod2.get(10, TimeUnit.SECONDS);
             relay.publishPending(); // pod 2 "crashed" without publishing: the row is picked up later
             assertEquals(0, OutboxEvent.count("aggregateId = ?1 and publishedAt is null", claimed));
-        } finally {
-            release.countDown();
-            otherPod.shutdownNow();
         }
     }
 

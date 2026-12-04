@@ -5,8 +5,8 @@ import dev.sariiev.pitfalls.order.OrderStatus;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
+import lombok.extern.jbosslog.JBossLog;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
-import org.jboss.logging.Logger;
 
 /**
  * PITFALL #20: an @Incoming method runs on the Vert.x event loop unless it is @Blocking.
@@ -17,9 +17,8 @@ import org.jboss.logging.Logger;
  * A message that still fails goes to the dead-letter queue (see application.properties).
  */
 @ApplicationScoped
+@JBossLog
 public class PaymentRequestConsumer {
-
-    private static final Logger LOG = Logger.getLogger(PaymentRequestConsumer.class);
 
     @Incoming("payment-requests")
     @Blocking

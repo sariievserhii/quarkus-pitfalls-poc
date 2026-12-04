@@ -15,7 +15,7 @@ frameworks behave differently, and where the same traps exist in both.
 | REST | Quarkus REST (RESTEasy Reactive) + Jackson 3, Hibernate Validator, OpenAPI |
 | Persistence | Hibernate ORM 8 with Panache, Narayana JTA, PostgreSQL 17 (also in tests) |
 | Messaging | SmallRye Reactive Messaging + Kafka, transactional outbox, idempotent consumer, DLQ |
-| Other | Scheduler, Context Propagation, SmallRye Health, SmallRye Fault Tolerance |
+| Other | Scheduler, Context Propagation, SmallRye Health, SmallRye Fault Tolerance, Lombok (loggers and injection constructors only) |
 | Tests | JUnit, `@QuarkusTest` + Dev Services PostgreSQL (Testcontainers), REST Assured, SmallRye testing connector, Awaitility, `@QuarkusIntegrationTest` |
 
 Tests run against **real PostgreSQL**, not H2: row locks, `NOWAIT`/`SKIP LOCKED`, `lock_timeout`, deadlock
@@ -24,7 +24,7 @@ detection and isolation levels are exactly where an in-memory database would giv
 ## Run it
 
 ```bash
-mvn test                 # 55 tests against PostgreSQL started by Dev Services (needs Docker), in-memory messaging
+mvn test                 # 58 tests against PostgreSQL started by Dev Services (needs Docker), in-memory messaging
 mvn quarkus:dev          # dev mode, Dev Services start PostgreSQL + Kafka in Docker
                          # Swagger UI: http://localhost:8080/q/swagger-ui
 mvn verify -Pnative      # native executable + the same REST tests against it (needs Docker/GraalVM)
@@ -57,7 +57,7 @@ curl -X PUT localhost:8080/api/orders/1/status -H 'Content-Type: application/jso
 | 13 | **Entity `equals`/`hashCode`.** Id-based, constant hashCode, no Lombok `@Data` | `order/CustomerOrder` | `EntityEqualityTest` |
 | 14 | **Lost update.** `@Version` optimistic locking → 409 Conflict | `order/CustomerOrder`, `common/ExceptionMappers` | `PersistencePitfallsTest`, `OrderResourceTest` |
 | 15 | **Unused beans are removed at build time.** Fix: `@Unremovable` | `cdi/*FeeCalculator` | `CdiAndAsyncPitfallsTest` |
-| 16 | **`@ApplicationScoped` is lazy.** Warm-up must observe `StartupEvent` | `cdi/ReferenceDataCache` | `CdiAndAsyncPitfallsTest` |
+| 16 | **`@ApplicationScoped` is lazy.** A `@PostConstruct` warm-up runs on first use, not at startup. Fix: observe `StartupEvent` | `cdi/ReferenceDataCache`, `cdi/LazyReferenceDataCache` | `CdiAndAsyncPitfallsTest` |
 | 16b | **No `@Async`.** `CompletableFuture` loses the request context; `ManagedExecutor` propagates it | `async/AsyncPitfalls` | `CdiAndAsyncPitfallsTest` |
 | 17 | **`@Scheduled` runs on every pod.** `SKIP` is per instance; `FOR UPDATE SKIP LOCKED` shares work across pods (proven with a second "pod" holding a row lock) | `outbox/OutboxRelay` | `OutboxAndMessagingTest` |
 | 18 | **Build-time config** (`db-kind` etc.) can't be changed at runtime. `@ConfigMapping` owns its whole prefix | `application.properties`, `outbox/OutboxConfig` | – |
@@ -83,6 +83,17 @@ curl -X PUT localhost:8080/api/orders/1/status -H 'Content-Type: application/jso
 | 33 | **`FOR UPDATE` doesn't stop inserts.** "No shipment yet? Insert one" twice → two shipments. Fix: lock the parent row (or a unique constraint / advisory lock) | `locking/PessimisticLockingPitfalls` | `PessimisticLockingPitfallsTest` |
 | 34 | **`PESSIMISTIC_WRITE` + `left join fetch`** compiles, then Hibernate rejects it at runtime (`IllegalQueryOperationException`). Fix: lock the root by id, load children separately | `locking/PessimisticLockingPitfalls` | `PessimisticLockingPitfallsTest` |
 | 35 | **`REPEATABLE READ` instead of locks** fails with SQLState `40001`, reported as `PessimisticLockException`, not as an optimistic conflict: `@Version` mappers/retries don't catch it | `locking/PessimisticLockingPitfalls` | `PessimisticLockingPitfallsTest` |
+
+### Lombok and entity encapsulation
+
+| # | Pitfall | Where | Proven by |
+|---|---|---|---|
+| 36 | **`@RequiredArgsConstructor` drops CDI qualifiers.** `@Channel("order-events")` on the field never reaches the constructor parameter → `Unsatisfied dependency … qualifiers [@Default]` at build time. Fix: `lombok.copyableAnnotations` (and `mvn clean` after changing `lombok.config`: Maven doesn't recompile for it) | `lombok.config`, `outbox/OutboxRelay` | build fails without the config line |
+| 37 | **Panache public fields vs encapsulation.** Quarkus rewrites `order.status = x` into `setStatus(x)` and makes the field `protected` at runtime, so a custom setter guards every assignment (only `setAccessible(true)` skips it). But a public field can't say "not settable": invariant state (`total`, `lines`, `version`, line quantities) is private with getters and changed only via `addLine()`/`ship()` | `order/CustomerOrder`, `order/OrderLine` | `EntityEncapsulationTest` |
+| 13b | **`@Data` / `@EqualsAndHashCode` on entities** is banned by `lombok.config` (`flagUsage = error`), so #13 is enforced by the compiler, not by code review | `lombok.config` | compiler |
+
+Also: since JDK 23, javac no longer runs annotation processors found on the classpath, so Lombok needs
+`annotationProcessorPaths` in the compiler plugin (`pom.xml`).
 
 **When to use which:** optimistic (`@Version`) when conflicts are rare and edits span user think time
 (the version travels through the DTO); pessimistic for hot rows (stock, balances, counters) and work queues

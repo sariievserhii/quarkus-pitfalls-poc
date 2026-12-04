@@ -39,7 +39,7 @@ public final class OrderDtos {
     public record OrderView(Long id, String customer, OrderStatus status, BigDecimal total, long version) {
 
         public static OrderView from(CustomerOrder order) {
-            return new OrderView(order.id, order.customer, order.status, order.total, order.version);
+            return new OrderView(order.id, order.customer, order.status, order.getTotal(), order.getVersion());
         }
     }
 
@@ -50,8 +50,10 @@ public final class OrderDtos {
                                List<LineView> lines) {
 
         public static OrderDetails from(CustomerOrder order) {
-            return new OrderDetails(order.id, order.customer, order.status, order.total, order.version,
-                    order.lines.stream().map(l -> new LineView(l.product, l.quantity, l.unitPrice)).toList());
+            return new OrderDetails(order.id, order.customer, order.status, order.getTotal(), order.getVersion(),
+                    order.getLines().stream()
+                            .map(l -> new LineView(l.getProduct(), l.getQuantity(), l.getUnitPrice()))
+                            .toList());
         }
     }
 

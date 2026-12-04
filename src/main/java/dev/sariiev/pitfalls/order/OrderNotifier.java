@@ -3,7 +3,7 @@ package dev.sariiev.pitfalls.order;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.event.TransactionPhase;
-import org.jboss.logging.Logger;
+import lombok.extern.jbosslog.JBossLog;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,9 +14,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * so we never notify anybody about an order that doesn't exist.
  */
 @ApplicationScoped
+@JBossLog
 public class OrderNotifier {
-
-    private static final Logger LOG = Logger.getLogger(OrderNotifier.class);
 
     private final Set<Long> notified = ConcurrentHashMap.newKeySet();
 

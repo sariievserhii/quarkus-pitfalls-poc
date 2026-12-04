@@ -60,8 +60,8 @@ public class PessimisticLockingPitfalls {
 
     /**
      * PITFALL #29: a row lock lives exactly as long as the transaction. Panache reads work without
-     * @Transactional in Quarkus, so it is easy to forget it here, and then the lock query fails
-     * with TransactionRequiredException. (In Hibernate Reactive: use @WithTransaction.)
+     * {@code @Transactional} in Quarkus, so it is easy to forget it here, and then the lock query fails
+     * with TransactionRequiredException. (In Hibernate Reactive: use {@code @WithTransaction}.)
      */
     public StockItem lockWithoutTransaction(String sku) {
         return StockItem.<StockItem>find("sku", sku).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
@@ -135,8 +135,9 @@ public class PessimisticLockingPitfalls {
     /** Reliable bounded wait on PostgreSQL: SET LOCAL lock_timeout, valid until the end of this transaction. */
     @Transactional
     public void lockWithDatabaseLockTimeout(String sku, int timeoutMillis) {
+        // Jakarta Persistence 4: the untyped Query.getSingleResult() is deprecated for removal, use a typed query.
         StockItem.getEntityManager()
-                .createNativeQuery("select set_config('lock_timeout', :timeout, true)")
+                .createNativeQuery("select set_config('lock_timeout', :timeout, true)", String.class)
                 .setParameter("timeout", timeoutMillis + "ms")
                 .getSingleResult();
         StockItem.find("sku", sku).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
@@ -212,7 +213,7 @@ public class PessimisticLockingPitfalls {
     @Transactional
     public int lockOrderThenLoadLines(long orderId) {
         CustomerOrder order = CustomerOrder.findById(orderId, LockModeType.PESSIMISTIC_WRITE);
-        return order.lines.size();
+        return order.getLines().size();
     }
 
     // ---------------------------------------------------------------- #35 isolation levels
@@ -228,7 +229,8 @@ public class PessimisticLockingPitfalls {
         EntityManager em = StockItem.getEntityManager();
         // Must be the first statement of the transaction. Quarkus has no per-@Transactional isolation level;
         // the global default is quarkus.datasource.jdbc.transaction-isolation-level.
-        em.createNativeQuery("set transaction isolation level repeatable read").executeUpdate();
+        // Jakarta Persistence 4: statements are no longer queries (Query.executeUpdate() is deprecated for removal).
+        em.createNativeStatement("set transaction isolation level repeatable read").execute();
         StockItem item = StockItem.bySku(sku);
         afterRead.run();
         reserve(item, quantity);

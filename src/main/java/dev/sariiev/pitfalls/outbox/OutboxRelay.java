@@ -7,9 +7,10 @@ import io.smallrye.reactive.messaging.kafka.api.OutgoingKafkaRecordMetadata;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.jbosslog.JBossLog;
 import org.eclipse.microprofile.reactive.messaging.Channel;
 import org.eclipse.microprofile.reactive.messaging.Message;
-import org.jboss.logging.Logger;
 
 import java.time.Instant;
 import java.util.List;
@@ -19,20 +20,17 @@ import java.util.List;
  * (see PaymentRequestConsumer).
  */
 @ApplicationScoped
+@JBossLog
+@RequiredArgsConstructor
 public class OutboxRelay {
-
-    private static final Logger LOG = Logger.getLogger(OutboxRelay.class);
 
     /** Hibernate's lock-timeout value for SKIP LOCKED. */
     private static final int SKIP_LOCKED = -2;
 
+    /** PITFALL #36: this qualifier reaches the generated constructor only via lombok.copyableAnnotations. */
+    @Channel("order-events")
     private final MutinyEmitter<String> emitter;
     private final OutboxConfig config;
-
-    OutboxRelay(@Channel("order-events") MutinyEmitter<String> emitter, OutboxConfig config) {
-        this.emitter = emitter;
-        this.config = config;
-    }
 
     /**
      * PITFALL #17: @Scheduled runs on EVERY pod. ConcurrentExecution.SKIP only prevents overlap inside one

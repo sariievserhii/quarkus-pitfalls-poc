@@ -12,20 +12,17 @@ import jakarta.enterprise.event.Event;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.NotFoundException;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 
 @ApplicationScoped
+@RequiredArgsConstructor
 public class OrderService {
 
     private final Event<OrderCreated> orderCreated;
     private final ObjectMapper objectMapper;
-
-    OrderService(Event<OrderCreated> orderCreated, ObjectMapper objectMapper) {
-        this.orderCreated = orderCreated;
-        this.objectMapper = objectMapper;
-    }
 
     /**
      * PITFALL #8 (dual write): we do NOT call Kafka here. The event is stored in the outbox table
@@ -40,7 +37,7 @@ public class OrderService {
         order.persist();
 
         OutboxEvent.record("Order", order.id, "OrderCreated",
-                toJson(new OrderCreatedPayload(order.id, order.customer, order.total)));
+                toJson(new OrderCreatedPayload(order.id, order.customer, order.getTotal())));
 
         // Observed with TransactionPhase.AFTER_SUCCESS: the observer runs only if this transaction commits.
         orderCreated.fire(new OrderCreated(order.id));
@@ -69,14 +66,14 @@ public class OrderService {
     @Transactional
     public List<OrderSummary> summariesNaive() {
         List<CustomerOrder> orders = CustomerOrder.listAll();
-        return orders.stream().map(o -> new OrderSummary(o.id, o.customer, o.lines.size())).toList();
+        return orders.stream().map(o -> new OrderSummary(o.id, o.customer, o.getLines().size())).toList();
     }
 
     /** Fix for PITFALL #9: one query with a fetch join. */
     @Transactional
     public List<OrderSummary> summariesWithFetchJoin() {
         List<CustomerOrder> orders = CustomerOrder.list("select distinct o from CustomerOrder o left join fetch o.lines");
-        return orders.stream().map(o -> new OrderSummary(o.id, o.customer, o.lines.size())).toList();
+        return orders.stream().map(o -> new OrderSummary(o.id, o.customer, o.getLines().size())).toList();
     }
 
     /**
@@ -88,9 +85,9 @@ public class OrderService {
     public OrderView changeStatus(long id, ChangeStatusRequest request) {
         CustomerOrder order = CustomerOrder.<CustomerOrder>findByIdOptional(id)
                 .orElseThrow(() -> new NotFoundException("Order " + id + " not found"));
-        if (order.version != request.version()) {
+        if (order.getVersion() != request.version()) {
             throw new OptimisticLockException("Order " + id + " was modified concurrently (your version "
-                    + request.version() + ", current " + order.version + ")");
+                    + request.version() + ", current " + order.getVersion() + ")");
         }
         order.status = request.status();
         CustomerOrder.flush(); // flush now so the response carries the incremented version

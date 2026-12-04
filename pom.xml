@@ -21,6 +21,7 @@
 
         <compiler-plugin.version>3.14.0</compiler-plugin.version>
         <surefire-plugin.version>3.5.3</surefire-plugin.version>
+        <lombok.version>1.18.48</lombok.version>
         <skipITs>true</skipITs>
     </properties>
 
@@ -89,6 +90,14 @@
             <artifactId>quarkus-arc</artifactId>
         </dependency>
 
+        <!-- Boilerplate only (loggers, injection constructors). Never on entities: see PITFALL #13 and lombok.config -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <version>${lombok.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
         <!-- Tests -->
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -136,6 +145,15 @@
                 <configuration>
                     <!-- Needed for Panache DTO projections into records (constructor parameter names) -->
                     <parameters>true</parameters>
+                    <!-- Since JDK 23 javac no longer runs annotation processors found on the classpath:
+                         without this explicit path Lombok is silently ignored and the build fails on missing members. -->
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
                 </configuration>
             </plugin>
             <plugin>

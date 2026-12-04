@@ -28,7 +28,7 @@ public class OptimisticLockingPitfalls {
      * and the conflict is detected at commit, after the retry interceptor has already returned.
      * Result: no retry at all, the caller gets the failure.
      */
-    @Retry(maxRetries = 3, delay = 0, retryOn = OptimisticLockException.class)
+    @Retry(retryOn = OptimisticLockException.class) // defaults: 3 retries, delay 0 ms + up to 200 ms jitter
     @Transactional
     public void renameWithRetryOnSameMethod(long orderId, String customer, Runnable afterRead) {
         CustomerOrder order = CustomerOrder.findById(orderId);
@@ -42,7 +42,7 @@ public class OptimisticLockingPitfalls {
      * (Calling it on {@code this} works because ArC intercepts self-invocation, see PITFALL #1;
      * in Spring this would have to be a separate bean.)
      */
-    @Retry(maxRetries = 3, delay = 0, retryOn = OptimisticLockException.class)
+    @Retry(retryOn = OptimisticLockException.class)
     public void renameWithRetryAroundTransaction(long orderId, String customer, Runnable afterRead) {
         renameAndFlush(orderId, customer, afterRead);
     }
@@ -112,7 +112,7 @@ public class OptimisticLockingPitfalls {
     @Transactional
     public void cancel(long orderId, Runnable afterRead) {
         CustomerOrder order = CustomerOrder.findById(orderId);
-        if (order.lines.stream().anyMatch(l -> l.shipped)) {
+        if (order.getLines().stream().anyMatch(OrderLine::isShipped)) {
             throw new IllegalStateException("Order " + orderId + " has shipped lines");
         }
         afterRead.run();
@@ -156,7 +156,7 @@ public class OptimisticLockingPitfalls {
 
     private void shipLine(long lineId, LockModeType rootLock, Runnable afterRead) {
         OrderLine line = OrderLine.findById(lineId);
-        CustomerOrder order = line.order;
+        CustomerOrder order = line.getOrder();
         if (rootLock != null) {
             CustomerOrder.getEntityManager().lock(order, rootLock);
         }
@@ -164,6 +164,6 @@ public class OptimisticLockingPitfalls {
             throw new IllegalStateException("Order " + order.id + " is cancelled");
         }
         afterRead.run();
-        line.shipped = true;
+        line.ship();
     }
 }

@@ -8,19 +8,17 @@ import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Demo endpoint for PITFALL #24 (what the HTTP client sees). It simulates "another user" who changes
  * the order between our read and our write, so the conflict is deterministic.
  */
 @Path("/api/locking")
+@RequiredArgsConstructor
 public class LockingPitfallsResource {
 
     private final OptimisticLockingPitfalls pitfalls;
-
-    LockingPitfallsResource(OptimisticLockingPitfalls pitfalls) {
-        this.pitfalls = pitfalls;
-    }
 
     @PUT
     @Path("/orders/{id}/status/{status}/with-concurrent-edit")
