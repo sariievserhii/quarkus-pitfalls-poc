@@ -3,7 +3,7 @@ package dev.sariiev.pitfalls.cdi;
 import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
-import lombok.extern.jbosslog.JBossLog;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -13,14 +13,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * constructor would run on the first request, not at startup. Observing StartupEvent fixes it.
  */
 @ApplicationScoped
-@JBossLog
+@Slf4j
 public class ReferenceDataCache {
 
     private final Map<String, String> currencies = new ConcurrentHashMap<>();
 
     void warmUp(@Observes StartupEvent event) {
         currencies.putAll(Map.of("EUR", "Euro", "SEK", "Swedish krona", "USD", "US dollar"));
-        LOG.infof("Reference data loaded at startup: %d currencies", currencies.size());
+        LOG.info("Reference data loaded at startup: {} currencies", currencies.size());
     }
 
     public boolean isWarm() {

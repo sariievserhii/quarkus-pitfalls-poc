@@ -19,7 +19,9 @@ import org.junit.jupiter.api.Test;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsStringIgnoringCase;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -110,7 +112,9 @@ class OptimisticLockingPitfallsTest {
 
         given().contentType(ContentType.JSON)
                 .put("/api/locking/orders/{id}/status/PAID/with-concurrent-edit?flush=false", id)
-                .then().statusCode(409).body("code", equalTo("CONFLICT"));
+                .then().statusCode(409).body("code", equalTo("CONFLICT"))
+                // Hibernate's message contains the SQL statement: it must stay in the log, not in the API.
+                .body("message", not(containsStringIgnoringCase("update customer_order")));
 
         given().contentType(ContentType.JSON)
                 .put("/api/locking/orders/{id}/status/PAID/with-concurrent-edit?flush=true", id)

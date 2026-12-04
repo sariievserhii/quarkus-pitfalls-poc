@@ -8,7 +8,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.jbosslog.JBossLog;
+import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.reactive.messaging.Channel;
 import org.eclipse.microprofile.reactive.messaging.Message;
 
@@ -20,7 +20,7 @@ import java.util.List;
  * (see PaymentRequestConsumer).
  */
 @ApplicationScoped
-@JBossLog
+@Slf4j
 @RequiredArgsConstructor
 public class OutboxRelay {
 
@@ -61,9 +61,10 @@ public class OutboxRelay {
                             .build());
             emitter.sendMessageAndAwait(message);
             event.publishedAt = Instant.now();
+            LOG.debug("Published outbox event {} ({} for {} {})", event.id, event.type, event.aggregateType, event.aggregateId);
         }
         if (!batch.isEmpty()) {
-            LOG.infof("Published %d outbox event(s)", batch.size());
+            LOG.info("Published {} outbox event(s)", batch.size());
         }
         return batch.size();
     }

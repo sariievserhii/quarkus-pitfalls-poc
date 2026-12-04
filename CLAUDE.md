@@ -14,7 +14,10 @@ The README holds the full table; keep it in sync with code and tests.
   connector for Kafka: `mvn test` (58 tests, all green).
 - Dev mode needs Docker (Dev Services for PostgreSQL + Kafka).
 - Panache: never use static method references like `CustomerOrder::count`; use lambdas.
-- Lombok: `@JBossLog` (field name `LOG`) and `@RequiredArgsConstructor` on beans; `@Getter` on entities with
+- Logging: SLF4J via Lombok `@Slf4j` (field `LOG`, `{}` placeholders). Plain console in dev/test, JSON in prod
+  (`quarkus-logging-json`). Log ids/statuses/amounts, never customer data; log "created" facts after commit
+  (OrderNotifier). Mappers log 409s at WARN without stack trace and never return exception messages to clients.
+- Lombok: `@Slf4j` and `@RequiredArgsConstructor` on beans; `@Getter` on entities with
   private fields is fine. `@Data`/`@EqualsAndHashCode` fail the build via `lombok.config`. A CDI qualifier on a
   constructor-injected field must be listed in `lombok.copyableAnnotations`. Run `mvn clean` after editing `lombok.config`.
 - Entities (#37): plain data may be a public Panache field; state with invariants (`CustomerOrder.total/lines/version`,
@@ -27,5 +30,8 @@ The README holds the full table; keep it in sync with code and tests.
 - Locking tests: a nested `QuarkusTransaction.requiringNew()` plays the "concurrent user" only while the outer
   transaction holds no row lock; otherwise use threads + latches (else the test thread waits for itself).
 
-Possible next steps: Flyway migrations, a GitHub Actions CI with a native build, OpenTelemetry tracing,
-a Spring Boot twin project for comparison.
+- CI: `.github/workflows/ci.yml`: JVM tests + `OrderResourceIT` on JDK 21/25, then a native container build
+  running `OrderResourceIT` against the binary. `@QuarkusIntegrationTest` also gets Dev Services PostgreSQL
+  (Quarkus overrides the `%prod` JDBC URL), so no extra profile is needed.
+
+Possible next steps: Flyway migrations, OpenTelemetry tracing, a Spring Boot twin project for comparison.

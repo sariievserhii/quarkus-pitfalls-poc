@@ -5,7 +5,7 @@ import dev.sariiev.pitfalls.order.OrderStatus;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
-import lombok.extern.jbosslog.JBossLog;
+import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
 
 /**
@@ -17,7 +17,7 @@ import org.eclipse.microprofile.reactive.messaging.Incoming;
  * A message that still fails goes to the dead-letter queue (see application.properties).
  */
 @ApplicationScoped
-@JBossLog
+@Slf4j
 public class PaymentRequestConsumer {
 
     @Incoming("payment-requests")
@@ -25,7 +25,7 @@ public class PaymentRequestConsumer {
     @Transactional
     public void onPaymentRequested(PaymentRequested request) {
         if (ProcessedMessage.findById(request.messageId()) != null) {
-            LOG.infof("Duplicate message %s ignored", request.messageId());
+            LOG.info("Duplicate message {} ignored", request.messageId());
             return;
         }
         ProcessedMessage.of(request.messageId()).persist();
@@ -33,6 +33,6 @@ public class PaymentRequestConsumer {
         CustomerOrder order = CustomerOrder.<CustomerOrder>findByIdOptional(request.orderId())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown order " + request.orderId()));
         order.status = OrderStatus.PAID;
-        LOG.infof("Order %d paid (message %s)", order.id, request.messageId());
+        LOG.info("Order {} paid (message {})", order.id, request.messageId());
     }
 }

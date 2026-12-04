@@ -1,5 +1,7 @@
 # Quarkus Pitfalls PoC
 
+[![CI](https://github.com/sariievserhii/quarkus-pitfalls-poc/actions/workflows/ci.yml/badge.svg)](https://github.com/sariievserhii/quarkus-pitfalls-poc/actions/workflows/ci.yml)
+
 A small **order service** in **Java 21 + Quarkus 4**. Every common Quarkus, JPA, transaction, messaging and
 reactive pitfall is written down **in the code and proven by a test**:
 the broken behaviour is shown, then the fix.
@@ -15,7 +17,9 @@ frameworks behave differently, and where the same traps exist in both.
 | REST | Quarkus REST (RESTEasy Reactive) + Jackson 3, Hibernate Validator, OpenAPI |
 | Persistence | Hibernate ORM 8 with Panache, Narayana JTA, PostgreSQL 17 (also in tests) |
 | Messaging | SmallRye Reactive Messaging + Kafka, transactional outbox, idempotent consumer, DLQ |
-| Other | Scheduler, Context Propagation, SmallRye Health, SmallRye Fault Tolerance, Lombok (loggers and injection constructors only) |
+| Logging | SLF4J (Lombok `@Slf4j`) on JBoss LogManager; JSON logs in prod (`quarkus-logging-json`), plain text in dev/tests; no customer data in logs, no exception messages in API responses |
+| Other | Scheduler, Context Propagation, SmallRye Health, SmallRye Fault Tolerance, Lombok (loggers, injection constructors, entity getters) |
+| CI | GitHub Actions: JVM tests on JDK 21 + 25, then a native executable (Mandrel container build) with the REST tests run against it |
 | Tests | JUnit, `@QuarkusTest` + Dev Services PostgreSQL (Testcontainers), REST Assured, SmallRye testing connector, Awaitility, `@QuarkusIntegrationTest` |
 
 Tests run against **real PostgreSQL**, not H2: row locks, `NOWAIT`/`SKIP LOCKED`, `lock_timeout`, deadlock
@@ -27,7 +31,9 @@ detection and isolation levels are exactly where an in-memory database would giv
 mvn test                 # 58 tests against PostgreSQL started by Dev Services (needs Docker), in-memory messaging
 mvn quarkus:dev          # dev mode, Dev Services start PostgreSQL + Kafka in Docker
                          # Swagger UI: http://localhost:8080/q/swagger-ui
-mvn verify -Pnative      # native executable + the same REST tests against it (needs Docker/GraalVM)
+mvn verify -DskipITs=false   # + the REST tests against the packaged jar (@QuarkusIntegrationTest)
+mvn verify -Pnative -Dquarkus.native.container-build=true
+                         # native executable built in Docker + the same REST tests against it
 ```
 
 ```bash
@@ -127,6 +133,7 @@ Also: since JDK 23, javac no longer runs annotation processors found on the clas
 | `@Transactional(rollbackFor=…)` | `@Transactional(rollbackOn=…)` |
 | `@TransactionalEventListener(AFTER_COMMIT)` | `@Observes(during = TransactionPhase.AFTER_SUCCESS)` |
 | `@Async` | `ManagedExecutor` |
+| Logback + SLF4J, `logging.structured.format.console=ecs` | JBoss LogManager + SLF4J, `quarkus-logging-json` (`log-format=ecs` available) |
 | Spring Retry `@Retryable` | SmallRye Fault Tolerance `@Retry` (mind the interceptor order, #23) |
 | Spring Data `@Lock(PESSIMISTIC_WRITE)` | Panache `.withLock(LockModeType.PESSIMISTIC_WRITE)` / `findById(id, lockMode)` |
 | Reactor `Mono` / `Flux` | Mutiny `Uni` / `Multi` |

@@ -13,11 +13,18 @@ import jakarta.persistence.OptimisticLockException;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.NotFoundException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 
+/**
+ * Logging rules used in this service: ids, statuses and amounts only, never customer data (GDPR: logs are
+ * copied to many systems and kept long). "Order created" is logged at INFO by OrderNotifier AFTER the commit;
+ * logging it here would also report orders that are rolled back a moment later.
+ */
 @ApplicationScoped
+@Slf4j
 @RequiredArgsConstructor
 public class OrderService {
 
@@ -35,6 +42,8 @@ public class OrderService {
         order.customer = request.customer();
         request.lines().forEach(l -> order.addLine(OrderLine.of(l.product(), l.quantity(), l.unitPrice())));
         order.persist();
+        LOG.debug("Order {} persisted, not committed yet: {} line(s), total {}",
+                order.id, order.getLines().size(), order.getTotal());
 
         OutboxEvent.record("Order", order.id, "OrderCreated",
                 toJson(new OrderCreatedPayload(order.id, order.customer, order.getTotal())));
@@ -89,8 +98,11 @@ public class OrderService {
             throw new OptimisticLockException("Order " + id + " was modified concurrently (your version "
                     + request.version() + ", current " + order.getVersion() + ")");
         }
+        OrderStatus previous = order.status;
         order.status = request.status();
         CustomerOrder.flush(); // flush now so the response carries the incremented version
+        // After the flush the UPDATE has matched its version, so only a failing commit could still undo this.
+        LOG.info("Order {} status {} -> {} (version {})", id, previous, order.status, order.getVersion());
         return OrderView.from(order);
     }
 

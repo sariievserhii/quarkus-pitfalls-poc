@@ -7,14 +7,14 @@ import jakarta.transaction.SystemException;
 import jakarta.transaction.TransactionManager;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.jbosslog.JBossLog;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Each method demonstrates one transaction pitfall. The behaviour is proven in TransactionPitfallsTest
  * by counting AuditLog rows after the call.
  */
 @ApplicationScoped
-@JBossLog
+@Slf4j
 @RequiredArgsConstructor
 public class TransactionPitfalls {
 
@@ -64,7 +64,7 @@ public class TransactionPitfalls {
         try {
             throw new IllegalStateException("Payment gateway timeout");
         } catch (IllegalStateException e) {
-            LOG.warn("Swallowed: " + e.getMessage()); // anti-pattern
+            LOG.warn("Swallowed: {}", e.getMessage()); // anti-pattern
         }
     }
 
@@ -81,7 +81,7 @@ public class TransactionPitfalls {
         try {
             fraudCheck.verify(message);
         } catch (IllegalStateException e) {
-            LOG.warn("Caught inner failure, but the transaction is already rollback-only: " + e.getMessage());
+            LOG.warn("Caught inner failure, but the transaction is already rollback-only: {}", e.getMessage());
         }
     }
 
