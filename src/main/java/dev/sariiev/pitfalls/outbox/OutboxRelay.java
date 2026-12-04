@@ -1,0 +1,67 @@
+package dev.sariiev.pitfalls.outbox;
+
+import io.quarkus.scheduler.Scheduled;
+import io.quarkus.scheduler.Scheduled.ConcurrentExecution;
+import io.smallrye.reactive.messaging.MutinyEmitter;
+import io.smallrye.reactive.messaging.kafka.api.OutgoingKafkaRecordMetadata;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
+import jakarta.transaction.Transactional;
+import org.eclipse.microprofile.reactive.messaging.Channel;
+import org.eclipse.microprofile.reactive.messaging.Message;
+import org.jboss.logging.Logger;
+
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * Publishes outbox rows to Kafka. Delivery is at-least-once, so consumers must be idempotent
+ * (see PaymentRequestConsumer).
+ */
+@ApplicationScoped
+public class OutboxRelay {
+
+    private static final Logger LOG = Logger.getLogger(OutboxRelay.class);
+
+    /** Hibernate's lock-timeout value for SKIP LOCKED. */
+    private static final int SKIP_LOCKED = -2;
+
+    private final MutinyEmitter<String> emitter;
+    private final OutboxConfig config;
+
+    OutboxRelay(@Channel("order-events") MutinyEmitter<String> emitter, OutboxConfig config) {
+        this.emitter = emitter;
+        this.config = config;
+    }
+
+    /**
+     * PITFALL #17: @Scheduled runs on EVERY pod. ConcurrentExecution.SKIP only prevents overlap inside one
+     * instance. Across pods we rely on SELECT ... FOR UPDATE SKIP LOCKED: each pod claims different rows.
+     */
+    @Scheduled(identity = "outbox-relay", every = "${outbox.relay.interval}", concurrentExecution = ConcurrentExecution.SKIP)
+    void scheduledRelay() {
+        publishPending();
+    }
+
+    @Transactional
+    public int publishPending() {
+        List<OutboxEvent> batch = OutboxEvent.<OutboxEvent>find("publishedAt is null order by id")
+                .withLock(LockModeType.PESSIMISTIC_WRITE)
+                .withHint("jakarta.persistence.lock.timeout", SKIP_LOCKED)
+                .page(0, config.batchSize())
+                .list();
+
+        for (OutboxEvent event : batch) {
+            Message<String> message = Message.of(event.payload)
+                    .addMetadata(OutgoingKafkaRecordMetadata.<String>builder()
+                            .withKey(event.aggregateId) // same key -> same partition -> per-order ordering
+                            .build());
+            emitter.sendMessageAndAwait(message);
+            event.publishedAt = Instant.now();
+        }
+        if (!batch.isEmpty()) {
+            LOG.infof("Published %d outbox event(s)", batch.size());
+        }
+        return batch.size();
+    }
+}
