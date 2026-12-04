@@ -8,7 +8,7 @@ import jakarta.transaction.Transactional.TxType;
 public class AuditService {
 
     /**
-     * PITFALL #6: REQUIRES_NEW suspends the caller's transaction and opens a second one,
+     * PITFALL #3: REQUIRES_NEW suspends the caller's transaction and opens a second one,
      * on a SECOND pooled connection. Good for audit logs that must survive a rollback,
      * dangerous in hot paths (connection pool exhaustion under load).
      */

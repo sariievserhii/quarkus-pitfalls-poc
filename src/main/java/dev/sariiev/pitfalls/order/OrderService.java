@@ -32,7 +32,7 @@ public class OrderService {
     private final ObjectMapper objectMapper;
 
     /**
-     * PITFALL #8 (dual write): we do NOT call Kafka here. The event is stored in the outbox table
+     * PITFALL #10 (dual write): we do NOT call Kafka here. The event is stored in the outbox table
      * in the same DB transaction, and {@link dev.sariiev.pitfalls.outbox.OutboxRelay} publishes it later.
      * Either both the order and the event are committed, or neither is.
      */
@@ -67,7 +67,7 @@ public class OrderService {
     }
 
     /**
-     * PITFALL #9 (N+1), anti-pattern kept on purpose for the test:
+     * PITFALL #4 (N+1), anti-pattern kept on purpose for the test:
      * 1 query for the orders + 1 query per order to initialise {@code lines}.
      * Quarkus mitigates this by default with batch fetching (quarkus.hibernate-orm.fetch.batch-size=16),
      * so it becomes 1 + N/16 queries, but it is still more than one.
@@ -78,7 +78,7 @@ public class OrderService {
         return orders.stream().map(o -> new OrderSummary(o.id, o.customer, o.getLines().size())).toList();
     }
 
-    /** Fix for PITFALL #9: one query with a fetch join. */
+    /** Fix for PITFALL #4: one query with a fetch join. */
     @Transactional
     public List<OrderSummary> summariesWithFetchJoin() {
         List<CustomerOrder> orders = CustomerOrder.list("select distinct o from CustomerOrder o left join fetch o.lines");
@@ -86,7 +86,7 @@ public class OrderService {
     }
 
     /**
-     * PITFALL #14 (lost update): the client sends the version it last saw. If someone changed the
+     * PITFALL #6 (lost update): the client sends the version it last saw. If someone changed the
      * order in the meantime, we answer 409 instead of overwriting their change.
      * The @Version column additionally protects against two concurrent transactions.
      */

@@ -46,7 +46,7 @@ class OrderResourceTest {
     }
 
     @Test
-    @DisplayName("#14 A stale version returns 409 Conflict instead of overwriting")
+    @DisplayName("#6 A stale version returns 409 Conflict instead of overwriting")
     void staleVersionReturnsConflict() {
         int id = given().contentType(ContentType.JSON).body(ORDER)
                 .post("/api/orders").then().statusCode(201).extract().path("id");

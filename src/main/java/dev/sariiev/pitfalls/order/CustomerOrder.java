@@ -17,19 +17,9 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Aggregate root.
- * <p>
- * PITFALL #37 (encapsulation with Panache): a hybrid on purpose.
- * <ul>
- *     <li>Plain data ({@code customer}, {@code status}) stays a public field, idiomatic Panache. Quarkus generates
- *     accessors and rewrites every {@code order.status = x} in application code into {@code setStatus(x)},
- *     so a hand-written setter still guards every assignment (see {@link #setStatus}). At runtime the field is
- *     even downgraded to {@code protected}: plain reflection and Jackson see only the accessors.</li>
- *     <li>State with invariants ({@code total}, {@code lines}, {@code version}) is private with a getter only.
- *     A public field, even with a guarding setter, can't express "not settable from outside".</li>
- * </ul>
- * Hibernate uses FIELD access here (the id mapping in PanacheEntity is on a field), so private fields and
- * custom accessors don't change what is persisted.
+ * Aggregate root. Plain data ({@code customer}, {@code status}) is a public field, idiomatic Panache.
+ * State that must stay consistent ({@code total}, {@code lines}, {@code version}) is private with getters
+ * and changes only through {@link #addLine}.
  */
 @Entity
 @Table(name = "customer_order")
@@ -47,7 +37,7 @@ public class CustomerOrder extends PanacheEntity {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal total = BigDecimal.ZERO;
 
-    /** PITFALL #14: lost updates. Optimistic locking makes concurrent writers fail instead of silently overwriting. */
+    /** PITFALL #6: lost updates. Optimistic locking makes concurrent writers fail instead of silently overwriting. */
     @Getter
     @Version
     private long version;
@@ -66,28 +56,15 @@ public class CustomerOrder extends PanacheEntity {
         total = total.add(line.getUnitPrice().multiply(BigDecimal.valueOf(line.getQuantity())));
     }
 
-    /**
-     * Custom setter for a public field: Panache uses it instead of generating one, and every
-     * {@code order.status = x} in application code is compiled into a call to it.
-     * Rule: a cancelled order is final.
-     */
-    public void setStatus(OrderStatus status) {
-        if (this.status == OrderStatus.CANCELLED && status != OrderStatus.CANCELLED) {
-            throw new IllegalStateException("Order " + id + " is cancelled and can't become " + status);
-        }
-        this.status = status;
-    }
-
     /** Read-only view: lines are added through {@link #addLine}, which also keeps the total right. */
     public List<OrderLine> getLines() {
         return Collections.unmodifiableList(lines);
     }
 
     /**
-     * PITFALL #13: equals/hashCode on entities.
-     * Never use Lombok @Data here: it touches lazy collections and breaks when the id is assigned on persist.
-     * Identity is the id once assigned; hashCode is constant so the entity stays findable in a HashSet
-     * before and after persist.
+     * Id-based equality. Never Lombok @Data on an entity (lombok.config bans it): it touches lazy collections
+     * and the hashCode changes when the id is assigned on persist. A constant hashCode keeps the entity
+     * findable in a HashSet before and after persist.
      */
     @Override
     public boolean equals(Object o) {

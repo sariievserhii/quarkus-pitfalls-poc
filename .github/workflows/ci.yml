@@ -49,7 +49,7 @@ jobs:
           retention-days: 7
 
   native:
-    # PITFALL #19: code that works on the JVM can break in a native executable.
+    # Code that works on the JVM can break in a native executable (it did: see common/ErrorResponse).
     name: Native executable + integration tests
     needs: test
     runs-on: ubuntu-latest

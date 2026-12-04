@@ -27,19 +27,19 @@ public class OutboxRelay {
     /** Hibernate's lock-timeout value for SKIP LOCKED. */
     private static final int SKIP_LOCKED = -2;
 
-    /** PITFALL #36: this qualifier reaches the generated constructor only via lombok.copyableAnnotations. */
+    /** Lombok copies this qualifier to the generated constructor only because lombok.config lists it. */
     @Channel("order-events")
     private final MutinyEmitter<String> emitter;
     private final OutboxConfig config;
 
     /**
-     * PITFALL #17: @Scheduled runs on EVERY pod. ConcurrentExecution.SKIP only prevents overlap inside one
+     * PITFALL #11: @Scheduled runs on EVERY pod. ConcurrentExecution.SKIP only prevents overlap inside one
      * instance. Across pods we rely on SELECT ... FOR UPDATE SKIP LOCKED: each pod claims different rows
      * (proven on PostgreSQL in OutboxAndMessagingTest).
      * <p>
      * Trade-off: the row locks are held while we wait for Kafka acks. SKIP LOCKED means other pods never
-     * wait for them, and rows are locked in id order (no deadlocks, PITFALL #32), but a slow broker keeps
-     * this transaction open, so it must stay well below the transaction timeout (PITFALL #7).
+     * wait for them, and rows are locked in id order (no deadlocks, PITFALL #9), but a slow broker keeps
+     * this transaction open, so it must stay well below the transaction timeout (30 s).
      */
     @Scheduled(identity = "outbox-relay", every = "${outbox.relay.interval}", concurrentExecution = ConcurrentExecution.SKIP)
     void scheduledRelay() {

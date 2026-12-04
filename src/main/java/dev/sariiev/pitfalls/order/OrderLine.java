@@ -11,9 +11,8 @@ import lombok.Getter;
 import java.math.BigDecimal;
 
 /**
- * Child of the {@link CustomerOrder} aggregate. Read-only from outside (PITFALL #37):
- * changing quantity or price after the line was added would silently make the order's total wrong.
- * Lombok {@code @Getter} is fine on an entity; {@code @Data}/{@code @EqualsAndHashCode} are not (#13).
+ * Child of the {@link CustomerOrder} aggregate. Read-only from outside: changing quantity or price after the
+ * line was added would silently make the order's total wrong.
  */
 @Entity
 @Getter
@@ -28,10 +27,6 @@ public class OrderLine extends PanacheEntity {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal unitPrice;
 
-    /** Set when the line leaves the warehouse. Used by the aggregate-locking pitfalls (#26, #27). */
-    @Column(nullable = false)
-    private boolean shipped;
-
     /** {@code @ManyToOne} is EAGER by default in JPA. Always make it LAZY explicitly. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "order_id")
@@ -43,10 +38,6 @@ public class OrderLine extends PanacheEntity {
         line.quantity = quantity;
         line.unitPrice = unitPrice;
         return line;
-    }
-
-    public void ship() {
-        shipped = true;
     }
 
     /** Only the aggregate root wires the back-reference, see {@link CustomerOrder#addLine}. */

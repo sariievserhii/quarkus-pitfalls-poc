@@ -64,14 +64,10 @@
             <artifactId>quarkus-messaging-kafka</artifactId>
         </dependency>
 
-        <!-- Scheduler, context propagation, ops -->
+        <!-- Scheduler, ops, retries -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-scheduler</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-smallrye-context-propagation</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -101,7 +97,7 @@
             <artifactId>quarkus-arc</artifactId>
         </dependency>
 
-        <!-- Boilerplate only (loggers, injection constructors). Never on entities: see PITFALL #13 and lombok.config -->
+        <!-- Boilerplate only (loggers, injection constructors). No @Data on entities: see lombok.config -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

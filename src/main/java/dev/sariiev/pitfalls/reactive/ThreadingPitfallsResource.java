@@ -8,7 +8,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 
 /**
- * PITFALL #20: Quarkus REST picks the thread from the method SIGNATURE.
+ * PITFALL #14: Quarkus REST picks the thread from the method SIGNATURE.
  * Returning Uni/Multi means "I'm non-blocking", so the method runs on the Vert.x event loop.
  * Calling JDBC there blocks the event loop; Quarkus detects it and fails the request.
  */

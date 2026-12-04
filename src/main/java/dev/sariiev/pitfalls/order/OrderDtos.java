@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * PITFALL #10: never return entities from REST endpoints (lazy loading during JSON
+ * PITFALL #5: never return entities from REST endpoints (lazy loading during JSON
  * serialization, infinite recursion, leaking the schema). Everything public is a DTO.
  */
 public final class OrderDtos {
@@ -61,7 +61,7 @@ public final class OrderDtos {
     }
 
     /**
-     * PITFALL #19 (native image): this record is serialized with a plain ObjectMapper call,
+     * Native image: this record is serialized with a plain ObjectMapper call,
      * which Quarkus cannot detect at build time. Without @RegisterForReflection it works on
      * the JVM and fails in a native executable.
      */

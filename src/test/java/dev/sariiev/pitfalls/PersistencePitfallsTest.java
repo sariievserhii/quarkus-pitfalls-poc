@@ -25,7 +25,7 @@ class PersistencePitfallsTest {
     SessionFactory sessionFactory;
 
     @Test
-    @DisplayName("#9 N+1: lazy collections cost extra queries, a fetch join needs exactly one")
+    @DisplayName("#4 N+1: lazy collections cost extra queries, a fetch join needs exactly one")
     void nPlusOneVersusFetchJoin() {
         for (int i = 0; i < 20; i++) {
             orders.create(TestData.order(2));
@@ -47,7 +47,7 @@ class PersistencePitfallsTest {
     }
 
     @Test
-    @DisplayName("#14 @Version: the second concurrent writer fails instead of overwriting (lost update)")
+    @DisplayName("#6 @Version: the second concurrent writer fails instead of overwriting (lost update)")
     void optimisticLockingPreventsLostUpdate() {
         Long id = orders.create(TestData.order(1)).id();
 

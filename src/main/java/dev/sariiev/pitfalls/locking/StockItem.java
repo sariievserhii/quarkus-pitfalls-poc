@@ -8,7 +8,7 @@ import jakarta.persistence.Entity;
  * A "hot row": many requests decrement the same counter. Classic territory for pessimistic locking.
  * <p>
  * Deliberately has NO {@code @Version}: without it Hibernate cannot detect a stale write at all,
- * which is exactly what the pessimistic pitfalls (#28, #30, #35) need to show.
+ * which is exactly what pitfall #8 needs to show.
  */
 @Entity
 public class StockItem extends PanacheEntity {

@@ -50,7 +50,7 @@ class OutboxAndMessagingTest {
     TestingConnector connector;
 
     @Test
-    @DisplayName("#8 Outbox: the event is stored with the order and published after commit")
+    @DisplayName("#10 Outbox: the event is stored with the order and published after commit")
     void outboxPublishesAfterCommit() {
         TestOutgoing<String> sink = connector.sink("order-events");
         sink.clear();
@@ -65,7 +65,7 @@ class OutboxAndMessagingTest {
     }
 
     @Test
-    @DisplayName("#17 SKIP LOCKED on PostgreSQL: the relay skips rows another pod has claimed instead of waiting")
+    @DisplayName("#11 SKIP LOCKED on PostgreSQL: the relay skips rows another pod has claimed instead of waiting")
     void skipLockedSharesWorkAcrossPods() throws Exception {
         TestOutgoing<String> sink = connector.sink("order-events");
         sink.clear();
@@ -108,7 +108,7 @@ class OutboxAndMessagingTest {
     }
 
     @Test
-    @DisplayName("#8 AFTER_SUCCESS observer fires only when the transaction commits")
+    @DisplayName("#10 AFTER_SUCCESS observer fires only when the transaction commits")
     void afterSuccessObserverIgnoresRollback() {
         Long committed = orders.create(TestData.order(1)).id();
         assertTrue(notifier.wasNotified(committed));
@@ -124,7 +124,7 @@ class OutboxAndMessagingTest {
     }
 
     @Test
-    @DisplayName("#22 Idempotent consumer: a redelivered message is processed once")
+    @DisplayName("#12 Idempotent consumer: a redelivered message is processed once")
     void duplicateMessageIsProcessedOnce() {
         Long id = orders.create(TestData.order(1)).id();
         String messageId = TestData.unique("msg");
@@ -142,7 +142,7 @@ class OutboxAndMessagingTest {
     }
 
     @Test
-    @DisplayName("#38 A transient failure (lock timeout) is retried in a new transaction instead of going to the DLQ")
+    @DisplayName("#13 A transient failure (lock timeout) is retried in a new transaction instead of going to the DLQ")
     void transientFailureIsRetried() throws Exception {
         Long id = orders.create(TestData.order(1)).id();
         String messageId = TestData.unique("msg");
