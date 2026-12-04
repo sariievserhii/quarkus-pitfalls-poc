@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A new push to the same branch/PR cancels the run that is still going.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: JVM tests (JDK ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # 21 = maven.compiler.release, 25 = current LTS
+        java: [21, 25]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      # GitHub-hosted Ubuntu runners have Docker, so Dev Services start PostgreSQL 17 exactly like locally.
+      # -DskipITs=false also runs OrderResourceIT against the packaged jar (@QuarkusIntegrationTest).
+      - name: Unit and integration tests
+        run: mvn -B -ntp verify -DskipITs=false
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-jdk${{ matrix.java }}
+          path: |
+            target/surefire-reports
+            target/failsafe-reports
+          retention-days: 7
+
+  native:
+    # PITFALL #19: code that works on the JVM can break in a native executable.
+    name: Native executable + integration tests
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      # container-build: Quarkus compiles inside the Mandrel builder image, no GraalVM install needed.
+      # The JVM unit tests already ran in the job above, so only the *IT tests run here (against the binary).
+      - name: Build native executable and run OrderResourceIT against it
+        run: >
+          mvn -B -ntp verify -Pnative
+          -Dquarkus.native.container-build=true
+          -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-test-reports
+          path: target/failsafe-reports
+          retention-days: 7
