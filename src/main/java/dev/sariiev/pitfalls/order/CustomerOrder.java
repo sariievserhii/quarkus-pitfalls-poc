@@ -9,16 +9,17 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import lombok.Getter;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * Aggregate root.
- * <p>
- * Panache note: the fields look public, but Quarkus rewrites every field access into
- * generated getters/setters at build time, so Hibernate still sees property access.
+ * Aggregate root. Plain data ({@code customer}, {@code status}) is a public field, idiomatic Panache.
+ * State that must stay consistent ({@code total}, {@code lines}, {@code version}) is private with getters
+ * and changes only through {@link #addLine}.
  */
 @Entity
 @Table(name = "customer_order")
@@ -31,28 +32,39 @@ public class CustomerOrder extends PanacheEntity {
     @Column(nullable = false)
     public OrderStatus status = OrderStatus.NEW;
 
+    /** Derived from the lines: only {@link #addLine} changes it. */
+    @Getter
     @Column(nullable = false, precision = 12, scale = 2)
-    public BigDecimal total = BigDecimal.ZERO;
+    private BigDecimal total = BigDecimal.ZERO;
 
-    /** PITFALL #14: lost updates. Optimistic locking makes concurrent writers fail instead of silently overwriting. */
+    /** PITFALL #6: lost updates. Optimistic locking makes concurrent writers fail instead of silently overwriting. */
+    @Getter
     @Version
-    public long version;
+    private long version;
 
-    /** LAZY by default for @OneToMany. Reading it outside a session/transaction is the classic LazyInitializationException. */
+    /**
+     * LAZY by default for @OneToMany. Reading it outside a session/transaction is the classic LazyInitializationException.
+     * Not final although IntelliJ suggests it: Hibernate replaces this list with its own PersistentBag on load.
+     */
+    @SuppressWarnings("FieldMayBeFinal")
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
-    public List<OrderLine> lines = new ArrayList<>();
+    private List<OrderLine> lines = new ArrayList<>();
 
     public void addLine(OrderLine line) {
-        line.order = this;
+        line.attachTo(this);
         lines.add(line);
-        total = total.add(line.unitPrice.multiply(BigDecimal.valueOf(line.quantity)));
+        total = total.add(line.getUnitPrice().multiply(BigDecimal.valueOf(line.getQuantity())));
+    }
+
+    /** Read-only view: lines are added through {@link #addLine}, which also keeps the total right. */
+    public List<OrderLine> getLines() {
+        return Collections.unmodifiableList(lines);
     }
 
     /**
-     * PITFALL #13: equals/hashCode on entities.
-     * Never use Lombok @Data here: it touches lazy collections and breaks when the id is assigned on persist.
-     * Identity is the id once assigned; hashCode is constant so the entity stays findable in a HashSet
-     * before and after persist.
+     * Id-based equality. Never Lombok @Data on an entity (lombok.config bans it): it touches lazy collections
+     * and the hashCode changes when the id is assigned on persist. A constant hashCode keeps the entity
+     * findable in a HashSet before and after persist.
      */
     @Override
     public boolean equals(Object o) {

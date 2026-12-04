@@ -6,25 +6,31 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import lombok.Getter;
 
 import java.math.BigDecimal;
 
+/**
+ * Child of the {@link CustomerOrder} aggregate. Read-only from outside: changing quantity or price after the
+ * line was added would silently make the order's total wrong.
+ */
 @Entity
+@Getter
 public class OrderLine extends PanacheEntity {
 
     @Column(nullable = false)
-    public String product;
+    private String product;
 
     @Column(nullable = false)
-    public int quantity;
+    private int quantity;
 
     @Column(nullable = false, precision = 12, scale = 2)
-    public BigDecimal unitPrice;
+    private BigDecimal unitPrice;
 
-    /** @ManyToOne is EAGER by default in JPA. Always make it LAZY explicitly. */
+    /** {@code @ManyToOne} is EAGER by default in JPA. Always make it LAZY explicitly. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "order_id")
-    public CustomerOrder order;
+    private CustomerOrder order;
 
     public static OrderLine of(String product, int quantity, BigDecimal unitPrice) {
         OrderLine line = new OrderLine();
@@ -32,5 +38,10 @@ public class OrderLine extends PanacheEntity {
         line.quantity = quantity;
         line.unitPrice = unitPrice;
         return line;
+    }
+
+    /** Only the aggregate root wires the back-reference, see {@link CustomerOrder#addLine}. */
+    void attachTo(CustomerOrder order) {
+        this.order = order;
     }
 }

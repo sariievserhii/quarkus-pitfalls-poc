@@ -21,6 +21,7 @@
 
         <compiler-plugin.version>3.14.0</compiler-plugin.version>
         <surefire-plugin.version>3.5.3</surefire-plugin.version>
+        <lombok.version>1.18.48</lombok.version>
         <skipITs>true</skipITs>
     </properties>
 
@@ -56,10 +57,6 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-jdbc-postgresql</artifactId>
         </dependency>
-        <dependency>
-            <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-jdbc-h2</artifactId>
-        </dependency>
 
         <!-- Messaging: SmallRye Reactive Messaging + Kafka -->
         <dependency>
@@ -67,18 +64,29 @@
             <artifactId>quarkus-messaging-kafka</artifactId>
         </dependency>
 
-        <!-- Scheduler, context propagation, ops -->
+        <!-- Scheduler, ops, retries -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-scheduler</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-smallrye-context-propagation</artifactId>
+            <artifactId>quarkus-smallrye-health</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-smallrye-health</artifactId>
+            <artifactId>quarkus-smallrye-fault-tolerance</artifactId>
+        </dependency>
+        <!-- Logging API used by the code (Quarkus already ships the binding to JBoss LogManager).
+             Declared explicitly because we compile against it; version managed by the Quarkus BOM. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <!-- Structured (JSON) logs, enabled in the prod profile only: see application.properties -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-logging-json</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -87,6 +95,14 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-arc</artifactId>
+        </dependency>
+
+        <!-- Boilerplate only (loggers, injection constructors). No @Data on entities: see lombok.config -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <version>${lombok.version}</version>
+            <scope>provided</scope>
         </dependency>
 
         <!-- Tests -->
@@ -136,6 +152,15 @@
                 <configuration>
                     <!-- Needed for Panache DTO projections into records (constructor parameter names) -->
                     <parameters>true</parameters>
+                    <!-- Since JDK 23 javac no longer runs annotation processors found on the classpath:
+                         without this explicit path Lombok is silently ignored and the build fails on missing members. -->
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
                 </configuration>
             </plugin>
             <plugin>

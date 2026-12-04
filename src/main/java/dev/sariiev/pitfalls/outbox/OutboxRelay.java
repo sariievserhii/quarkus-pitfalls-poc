@@ -7,9 +7,10 @@ import io.smallrye.reactive.messaging.kafka.api.OutgoingKafkaRecordMetadata;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.reactive.messaging.Channel;
 import org.eclipse.microprofile.reactive.messaging.Message;
-import org.jboss.logging.Logger;
 
 import java.time.Instant;
 import java.util.List;
@@ -19,24 +20,26 @@ import java.util.List;
  * (see PaymentRequestConsumer).
  */
 @ApplicationScoped
+@Slf4j
+@RequiredArgsConstructor
 public class OutboxRelay {
-
-    private static final Logger LOG = Logger.getLogger(OutboxRelay.class);
 
     /** Hibernate's lock-timeout value for SKIP LOCKED. */
     private static final int SKIP_LOCKED = -2;
 
+    /** Lombok copies this qualifier to the generated constructor only because lombok.config lists it. */
+    @Channel("order-events")
     private final MutinyEmitter<String> emitter;
     private final OutboxConfig config;
 
-    OutboxRelay(@Channel("order-events") MutinyEmitter<String> emitter, OutboxConfig config) {
-        this.emitter = emitter;
-        this.config = config;
-    }
-
     /**
-     * PITFALL #17: @Scheduled runs on EVERY pod. ConcurrentExecution.SKIP only prevents overlap inside one
-     * instance. Across pods we rely on SELECT ... FOR UPDATE SKIP LOCKED: each pod claims different rows.
+     * PITFALL #11: @Scheduled runs on EVERY pod. ConcurrentExecution.SKIP only prevents overlap inside one
+     * instance. Across pods we rely on SELECT ... FOR UPDATE SKIP LOCKED: each pod claims different rows
+     * (proven on PostgreSQL in OutboxAndMessagingTest).
+     * <p>
+     * Trade-off: the row locks are held while we wait for Kafka acks. SKIP LOCKED means other pods never
+     * wait for them, and rows are locked in id order (no deadlocks, PITFALL #9), but a slow broker keeps
+     * this transaction open, so it must stay well below the transaction timeout (30 s).
      */
     @Scheduled(identity = "outbox-relay", every = "${outbox.relay.interval}", concurrentExecution = ConcurrentExecution.SKIP)
     void scheduledRelay() {
@@ -58,9 +61,10 @@ public class OutboxRelay {
                             .build());
             emitter.sendMessageAndAwait(message);
             event.publishedAt = Instant.now();
+            LOG.debug("Published outbox event {} ({} for {} {})", event.id, event.type, event.aggregateType, event.aggregateId);
         }
         if (!batch.isEmpty()) {
-            LOG.infof("Published %d outbox event(s)", batch.size());
+            LOG.info("Published {} outbox event(s)", batch.size());
         }
         return batch.size();
     }

@@ -10,19 +10,19 @@ import static io.restassured.RestAssured.get;
 class ThreadingPitfallsTest {
 
     @Test
-    @DisplayName("#20 Blocking JDBC on the event loop is rejected")
+    @DisplayName("#14 Blocking JDBC on the event loop is rejected")
     void blockingOnEventLoopFails() {
         get("/api/threading/orders/count/event-loop").then().statusCode(500);
     }
 
     @Test
-    @DisplayName("#20 Fix: @Blocking moves the work to a worker thread")
+    @DisplayName("#14 Fix: @Blocking moves the work to a worker thread")
     void blockingAnnotationWorks() {
         get("/api/threading/orders/count/worker").then().statusCode(200);
     }
 
     @Test
-    @DisplayName("#20 Fix: @RunOnVirtualThread (Java 21+)")
+    @DisplayName("#14 Fix: @RunOnVirtualThread (Java 21+)")
     void virtualThreadWorks() {
         get("/api/threading/orders/count/virtual").then().statusCode(200);
     }

@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * PITFALL #10: never return entities from REST endpoints (lazy loading during JSON
+ * PITFALL #5: never return entities from REST endpoints (lazy loading during JSON
  * serialization, infinite recursion, leaking the schema). Everything public is a DTO.
  */
 public final class OrderDtos {
@@ -39,7 +39,7 @@ public final class OrderDtos {
     public record OrderView(Long id, String customer, OrderStatus status, BigDecimal total, long version) {
 
         public static OrderView from(CustomerOrder order) {
-            return new OrderView(order.id, order.customer, order.status, order.total, order.version);
+            return new OrderView(order.id, order.customer, order.status, order.getTotal(), order.getVersion());
         }
     }
 
@@ -50,8 +50,10 @@ public final class OrderDtos {
                                List<LineView> lines) {
 
         public static OrderDetails from(CustomerOrder order) {
-            return new OrderDetails(order.id, order.customer, order.status, order.total, order.version,
-                    order.lines.stream().map(l -> new LineView(l.product, l.quantity, l.unitPrice)).toList());
+            return new OrderDetails(order.id, order.customer, order.status, order.getTotal(), order.getVersion(),
+                    order.getLines().stream()
+                            .map(l -> new LineView(l.getProduct(), l.getQuantity(), l.getUnitPrice()))
+                            .toList());
         }
     }
 
@@ -59,7 +61,7 @@ public final class OrderDtos {
     }
 
     /**
-     * PITFALL #19 (native image): this record is serialized with a plain ObjectMapper call,
+     * Native image: this record is serialized with a plain ObjectMapper call,
      * which Quarkus cannot detect at build time. Without @RegisterForReflection it works on
      * the JVM and fails in a native executable.
      */

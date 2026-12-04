@@ -23,6 +23,25 @@ public final class TestData {
         return prefix + "-" + UUID.randomUUID();
     }
 
+    /** SQLState of the first SQLException in the cause chain, e.g. 40001 (serialization) or 40P01 (deadlock). */
+    public static String sqlState(Throwable t) {
+        for (Throwable c = t; c != null; c = c.getCause()) {
+            if (c instanceof java.sql.SQLException sql) {
+                return sql.getSQLState();
+            }
+        }
+        return null;
+    }
+
+    /** "Outer -> Cause -> Root", handy in assertion messages. */
+    public static String causeChain(Throwable t) {
+        StringBuilder sb = new StringBuilder();
+        for (Throwable c = t; c != null; c = c.getCause()) {
+            sb.append(sb.isEmpty() ? "" : " -> ").append(c.getClass().getName());
+        }
+        return sb.toString();
+    }
+
     public static boolean causeChainMentions(Throwable t, String... names) {
         for (Throwable c = t; c != null; c = c.getCause()) {
             for (String name : names) {
