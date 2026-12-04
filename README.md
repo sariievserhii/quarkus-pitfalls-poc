@@ -67,7 +67,7 @@ curl -X PUT localhost:8080/api/orders/1/status -H 'Content-Type: application/jso
 | 16b | **No `@Async`.** `CompletableFuture` loses the request context; `ManagedExecutor` propagates it | `async/AsyncPitfalls` | `CdiAndAsyncPitfallsTest` |
 | 17 | **`@Scheduled` runs on every pod.** `SKIP` is per instance; `FOR UPDATE SKIP LOCKED` shares work across pods (proven with a second "pod" holding a row lock) | `outbox/OutboxRelay` | `OutboxAndMessagingTest` |
 | 18 | **Build-time config** (`db-kind` etc.) can't be changed at runtime. `@ConfigMapping` owns its whole prefix | `application.properties`, `outbox/OutboxConfig` | – |
-| 19 | **Native image.** Reflection for manually serialized types (`@RegisterForReflection`); the same tests run against the native binary | `order/OrderDtos`, `OrderResourceIT` | `mvn verify -Pnative` |
+| 19 | **Native image.** Reflection for manually serialized types and for exception-mapper bodies (`@RegisterForReflection`); the same tests run against the native binary | `order/OrderDtos`, `common/ErrorResponse`, `OrderResourceIT` | `mvn verify -Pnative` |
 | 20 | **Blocking on the event loop.** A `Uni` return type means the IO thread → `BlockingOperationNotAllowedException`. Fix: `@Blocking` / `@RunOnVirtualThread` | `reactive/ThreadingPitfallsResource`, `messaging/PaymentRequestConsumer` | `ThreadingPitfallsTest` |
 | 21 | **Mutiny is lazy and re-executes per subscriber.** Fix: `memoize()` | `reactive/ExchangeRateClient` | `MutinyLazinessTest` |
 | 22 | **At-least-once delivery.** An idempotent consumer (message-id table) + **DLQ**, because the default `failure-strategy=fail` stops the channel | `messaging/*`, `application.properties` | `OutboxAndMessagingTest` |
