@@ -2,7 +2,8 @@
 
 Portfolio PoC of Serhii Sariiev (Senior Java developer, Spring Boot background, B2B contractor).
 Goal: show recruiters and interviewers awareness of Quarkus/JPA/transaction/messaging/reactive pitfalls.
-Each pitfall is numbered (#1–#37; #23–#35 are locking in `locking/`, #36 Lombok, #37 entity encapsulation), commented in code as `PITFALL #n`, and proven by a test.
+Each pitfall is numbered (#1–#38; #23–#35 are locking in `locking/`, #36 Lombok, #37 entity encapsulation,
+#38 consumer retry before DLQ), commented in code as `PITFALL #n`, and proven by a test.
 The README holds the full table; keep it in sync with code and tests.
 
 - Quarkus 4.0.1, Java 21 (`maven.compiler.release`), local JDK is 26.
@@ -11,7 +12,7 @@ The README holds the full table; keep it in sync with code and tests.
   `io.quarkus.narayana.jta.runtime.TransactionConfiguration`.
 - Hibernate ORM 8.0 (CR) comes with Quarkus 4.0.1; check exception types empirically, they differ from older docs.
 - Tests run on real PostgreSQL 17 via Dev Services (needs Docker; H2 was removed on purpose) + the testing
-  connector for Kafka: `mvn test` (58 tests, all green).
+  connector for Kafka: `mvn test` (59 tests, all green).
 - Dev mode needs Docker (Dev Services for PostgreSQL + Kafka).
 - Panache: never use static method references like `CustomerOrder::count`; use lambdas.
 - Logging: SLF4J via Lombok `@Slf4j` (field `LOG`, `{}` placeholders). Plain console in dev/test, JSON in prod

@@ -101,6 +101,12 @@ curl -X PUT localhost:8080/api/orders/1/status -H 'Content-Type: application/jso
 Also: since JDK 23, javac no longer runs annotation processors found on the classpath, so Lombok needs
 `annotationProcessorPaths` in the compiler plugin (`pom.xml`).
 
+### Messaging retries
+
+| # | Pitfall | Where | Proven by |
+|---|---|---|---|
+| 38 | **No retry before the DLQ.** `failure-strategy=dead-letter-queue` sends a message to the DLQ on the first failure, also for transient ones (lock timeout, deadlock, transaction timeout). `@Retry` next to `@Transactional` wouldn't help (#23: the commit runs outside the retry). Fix: `@Retry(maxRetries = 3, delay = 1000, abortOn = IllegalArgumentException.class)` on the `@Incoming` method, the transaction opened inside it (`QuarkusTransaction.requiringNew()`), a `lock_timeout` so a locked row fails fast (#31), and the "paid" log written after commit. For longer outages, SmallRye's `failure-strategy=delayed-retry-topic` retries via extra topics without blocking the partition | `messaging/PaymentRequestConsumer` | `OutboxAndMessagingTest` |
+
 **When to use which:** optimistic (`@Version`) when conflicts are rare and edits span user think time
 (the version travels through the DTO); pessimistic for hot rows (stock, balances, counters) and work queues
 (`SKIP LOCKED`). Never hold a pessimistic lock across a user interaction.

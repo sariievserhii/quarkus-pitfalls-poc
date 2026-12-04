@@ -2,10 +2,11 @@ package dev.sariiev.pitfalls.messaging;
 
 import dev.sariiev.pitfalls.order.CustomerOrder;
 import dev.sariiev.pitfalls.order.OrderStatus;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.microprofile.faulttolerance.Retry;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
 
 /**
@@ -20,19 +21,50 @@ import org.eclipse.microprofile.reactive.messaging.Incoming;
 @Slf4j
 public class PaymentRequestConsumer {
 
+    /**
+     * PITFALL #31 applied to a consumer: a message waiting forever for a row lock stalls its whole partition.
+     * Fail fast instead and let the retry below try again.
+     */
+    static final String LOCK_TIMEOUT = "500ms";
+
+    /**
+     * PITFALL #38: {@code failure-strategy=dead-letter-queue} does not retry. A transient failure (lock timeout,
+     * deadlock, transaction timeout, database restart) sends the message straight to the DLQ.
+     * <p>
+     * Fix: {@code @Retry} here, and the transaction opened INSIDE the method, so every attempt gets a new one.
+     * With {@code @Transactional} on this method the commit (where lock and timeout errors surface) would run
+     * outside the retry and nothing would be retried (same trap as #23). Retrying is safe because the
+     * idempotency record rolls back together with the failed attempt.
+     * An unknown order is not transient: {@code abortOn} sends it to the DLQ without retrying.
+     */
     @Incoming("payment-requests")
     @Blocking
-    @Transactional
+    @Retry(maxRetries = 3, delay = 1000, abortOn = IllegalArgumentException.class)
     public void onPaymentRequested(PaymentRequested request) {
-        if (ProcessedMessage.findById(request.messageId()) != null) {
+        boolean paid = QuarkusTransaction.requiringNew().call(() -> process(request));
+        // Logged after the commit: lock timeouts surface AT commit, so a log line inside the transaction
+        // would claim "paid" for an attempt that is then rolled back.
+        if (paid) {
+            LOG.info("Order {} paid (message {})", request.orderId(), request.messageId());
+        } else {
             LOG.info("Duplicate message {} ignored", request.messageId());
-            return;
         }
+    }
+
+    private static boolean process(PaymentRequested request) {
+        if (ProcessedMessage.findById(request.messageId()) != null) {
+            return false;
+        }
+        // Jakarta Persistence 4: typed native query (the untyped getSingleResult() is deprecated for removal).
+        ProcessedMessage.getEntityManager()
+                .createNativeQuery("select set_config('lock_timeout', :timeout, true)", String.class)
+                .setParameter("timeout", LOCK_TIMEOUT)
+                .getSingleResult();
         ProcessedMessage.of(request.messageId()).persist();
 
         CustomerOrder order = CustomerOrder.<CustomerOrder>findByIdOptional(request.orderId())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown order " + request.orderId()));
         order.status = OrderStatus.PAID;
-        LOG.info("Order {} paid (message {})", order.id, request.messageId());
+        return true;
     }
 }

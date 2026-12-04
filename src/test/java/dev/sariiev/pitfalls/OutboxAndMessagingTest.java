@@ -140,4 +140,40 @@ class OutboxAndMessagingTest {
         });
         assertEquals(1, ProcessedMessage.count("messageId", messageId));
     }
+
+    @Test
+    @DisplayName("#38 A transient failure (lock timeout) is retried in a new transaction instead of going to the DLQ")
+    void transientFailureIsRetried() throws Exception {
+        Long id = orders.create(TestData.order(1)).id();
+        String messageId = TestData.unique("msg");
+        CountDownLatch locked = new CountDownLatch(1);
+
+        try (ExecutorService otherRequest = Executors.newSingleThreadExecutor()) {
+            // Another request holds the order row for 800 ms. The consumer's lock_timeout is 500 ms, so its first
+            // attempt MUST fail; the retry starts after ~1 s, when the lock is gone.
+            Future<?> holder = otherRequest.submit(() -> QuarkusTransaction.requiringNew().run(() -> {
+                CustomerOrder.findById(id, LockModeType.PESSIMISTIC_WRITE);
+                locked.countDown();
+                pause(800);
+            }));
+            assertTrue(locked.await(10, TimeUnit.SECONDS));
+
+            connector.<PaymentRequested>source("payment-requests").deliver(new PaymentRequested(messageId, id));
+            holder.get(10, TimeUnit.SECONDS);
+        }
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            CustomerOrder order = QuarkusTransaction.requiringNew().call(() -> CustomerOrder.findById(id));
+            assertEquals(OrderStatus.PAID, order.status);
+        });
+        assertEquals(1, ProcessedMessage.count("messageId", messageId), "the failed attempt left no idempotency record");
+    }
+
+    private static void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
 }
