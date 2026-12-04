@@ -36,7 +36,12 @@ public class OutboxRelay {
 
     /**
      * PITFALL #17: @Scheduled runs on EVERY pod. ConcurrentExecution.SKIP only prevents overlap inside one
-     * instance. Across pods we rely on SELECT ... FOR UPDATE SKIP LOCKED: each pod claims different rows.
+     * instance. Across pods we rely on SELECT ... FOR UPDATE SKIP LOCKED: each pod claims different rows
+     * (proven on PostgreSQL in OutboxAndMessagingTest).
+     * <p>
+     * Trade-off: the row locks are held while we wait for Kafka acks. SKIP LOCKED means other pods never
+     * wait for them, and rows are locked in id order (no deadlocks, PITFALL #32), but a slow broker keeps
+     * this transaction open, so it must stay well below the transaction timeout (PITFALL #7).
      */
     @Scheduled(identity = "outbox-relay", every = "${outbox.relay.interval}", concurrentExecution = ConcurrentExecution.SKIP)
     void scheduledRelay() {

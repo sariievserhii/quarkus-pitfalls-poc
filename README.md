@@ -13,15 +13,18 @@ frameworks behave differently, and where the same traps exist in both.
 |---|---|
 | Runtime | Java 21, Quarkus 4.0, GraalVM native-ready |
 | REST | Quarkus REST (RESTEasy Reactive) + Jackson 3, Hibernate Validator, OpenAPI |
-| Persistence | Hibernate ORM with Panache, Narayana JTA, PostgreSQL (H2 in tests) |
+| Persistence | Hibernate ORM 8 with Panache, Narayana JTA, PostgreSQL 17 (also in tests) |
 | Messaging | SmallRye Reactive Messaging + Kafka, transactional outbox, idempotent consumer, DLQ |
-| Other | Scheduler, Context Propagation, SmallRye Health |
-| Tests | JUnit, `@QuarkusTest`, REST Assured, SmallRye testing connector, Awaitility, `@QuarkusIntegrationTest` |
+| Other | Scheduler, Context Propagation, SmallRye Health, SmallRye Fault Tolerance |
+| Tests | JUnit, `@QuarkusTest` + Dev Services PostgreSQL (Testcontainers), REST Assured, SmallRye testing connector, Awaitility, `@QuarkusIntegrationTest` |
+
+Tests run against **real PostgreSQL**, not H2: row locks, `NOWAIT`/`SKIP LOCKED`, `lock_timeout`, deadlock
+detection and isolation levels are exactly where an in-memory database would give a false green.
 
 ## Run it
 
 ```bash
-mvn test                 # 27 tests, no Docker needed (H2 + in-memory messaging)
+mvn test                 # 55 tests against PostgreSQL started by Dev Services (needs Docker), in-memory messaging
 mvn quarkus:dev          # dev mode, Dev Services start PostgreSQL + Kafka in Docker
                          # Swagger UI: http://localhost:8080/q/swagger-ui
 mvn verify -Pnative      # native executable + the same REST tests against it (needs Docker/GraalVM)
@@ -56,12 +59,34 @@ curl -X PUT localhost:8080/api/orders/1/status -H 'Content-Type: application/jso
 | 15 | **Unused beans are removed at build time.** Fix: `@Unremovable` | `cdi/*FeeCalculator` | `CdiAndAsyncPitfallsTest` |
 | 16 | **`@ApplicationScoped` is lazy.** Warm-up must observe `StartupEvent` | `cdi/ReferenceDataCache` | `CdiAndAsyncPitfallsTest` |
 | 16b | **No `@Async`.** `CompletableFuture` loses the request context; `ManagedExecutor` propagates it | `async/AsyncPitfalls` | `CdiAndAsyncPitfallsTest` |
-| 17 | **`@Scheduled` runs on every pod.** `SKIP` is per instance; `FOR UPDATE SKIP LOCKED` shares work across pods | `outbox/OutboxRelay` | `OutboxAndMessagingTest` |
+| 17 | **`@Scheduled` runs on every pod.** `SKIP` is per instance; `FOR UPDATE SKIP LOCKED` shares work across pods (proven with a second "pod" holding a row lock) | `outbox/OutboxRelay` | `OutboxAndMessagingTest` |
 | 18 | **Build-time config** (`db-kind` etc.) can't be changed at runtime. `@ConfigMapping` owns its whole prefix | `application.properties`, `outbox/OutboxConfig` | – |
 | 19 | **Native image.** Reflection for manually serialized types (`@RegisterForReflection`); the same tests run against the native binary | `order/OrderDtos`, `OrderResourceIT` | `mvn verify -Pnative` |
 | 20 | **Blocking on the event loop.** A `Uni` return type means the IO thread → `BlockingOperationNotAllowedException`. Fix: `@Blocking` / `@RunOnVirtualThread` | `reactive/ThreadingPitfallsResource`, `messaging/PaymentRequestConsumer` | `ThreadingPitfallsTest` |
 | 21 | **Mutiny is lazy and re-executes per subscriber.** Fix: `memoize()` | `reactive/ExchangeRateClient` | `MutinyLazinessTest` |
 | 22 | **At-least-once delivery.** An idempotent consumer (message-id table) + **DLQ**, because the default `failure-strategy=fail` stops the channel | `messaging/*`, `application.properties` | `OutboxAndMessagingTest` |
+
+### Locking (optimistic and pessimistic), proven on PostgreSQL
+
+| # | Pitfall | Where | Proven by |
+|---|---|---|---|
+| 23 | **`@Retry` + `@Transactional` on one method never retries the transaction.** `@Transactional` (priority `PLATFORM_BEFORE+200`) wraps Fault Tolerance (`PLATFORM_AFTER+10`), and the conflict surfaces at commit, outside the retry. Fix: retry *around* the transactional call | `locking/OptimisticLockingPitfalls` | `OptimisticLockingPitfallsTest` |
+| 24 | **Conflict detected at commit.** Java callers get `ArcUndeclaredThrowableException → RollbackException → OptimisticLockException` (so `catch`/`retryOn` miss it), and a response built before commit carries the old version. Fix: `flush()`. (Quarkus REST unwraps both wrappers, so HTTP still gets 409) | `locking/OptimisticLockingPitfalls`, `locking/LockingPitfallsResource` | `OptimisticLockingPitfallsTest` |
+| 25 | **Bulk JPQL/Panache `update` bypasses `@Version`.** A stale client overwrites it afterwards. Fix: `version = version + 1 … where version = ?` | `locking/OptimisticLockingPitfalls` | `OptimisticLockingPitfallsTest` |
+| 26 | **Changing a child doesn't bump the root's `@Version`.** "Ship a line" and "cancel the order" both commit. Fix: `OPTIMISTIC_FORCE_INCREMENT` on the aggregate root | `locking/OptimisticLockingPitfalls` | `OptimisticLockingPitfallsTest` |
+| 27 | **Decisions based on a row you only read.** Fix: `LockModeType.OPTIMISTIC`. Its failure is Hibernate's `OptimisticEntityLockException`, *not* the JPA `OptimisticLockException`: without its own mapper → 500 | `locking/OptimisticLockingPitfalls`, `common/ExceptionMappers` | `OptimisticLockingPitfallsTest` |
+| 28 | **Read-modify-write on a hot row without `@Version` or a lock** loses updates under `READ COMMITTED`. Fix: `PESSIMISTIC_WRITE` (20 concurrent buyers, no overselling) | `locking/PessimisticLockingPitfalls` | `PessimisticLockingPitfallsTest` |
+| 29 | **A row lock needs a transaction.** Panache reads work without one, lock queries throw `TransactionRequiredException` | `locking/PessimisticLockingPitfalls` | `PessimisticLockingPitfallsTest` |
+| 30 | **`em.lock()` on an already loaded entity** locks the row but keeps the stale state. Fix: lock on first read or `refresh(entity, PESSIMISTIC_WRITE)` | `locking/PessimisticLockingPitfalls` | `PessimisticLockingPitfallsTest` |
+| 31 | **Lock waits are unbounded by default**: one slow lock holder ties up a connection and a thread per waiter. Fix: `NOWAIT`, the `jakarta.persistence.lock.timeout` hint (honoured on PostgreSQL by Hibernate 8) or `SET LOCAL lock_timeout` | `locking/PessimisticLockingPitfalls` | `PessimisticLockingPitfallsTest` |
+| 32 | **Deadlock from opposite lock order.** PostgreSQL kills one transaction (`40P01`). Fix: lock in a global order, in one statement | `locking/PessimisticLockingPitfalls` | `PessimisticLockingPitfallsTest` |
+| 33 | **`FOR UPDATE` doesn't stop inserts.** "No shipment yet? Insert one" twice → two shipments. Fix: lock the parent row (or a unique constraint / advisory lock) | `locking/PessimisticLockingPitfalls` | `PessimisticLockingPitfallsTest` |
+| 34 | **`PESSIMISTIC_WRITE` + `left join fetch`** compiles, then Hibernate rejects it at runtime (`IllegalQueryOperationException`). Fix: lock the root by id, load children separately | `locking/PessimisticLockingPitfalls` | `PessimisticLockingPitfallsTest` |
+| 35 | **`REPEATABLE READ` instead of locks** fails with SQLState `40001`, reported as `PessimisticLockException`, not as an optimistic conflict: `@Version` mappers/retries don't catch it | `locking/PessimisticLockingPitfalls` | `PessimisticLockingPitfallsTest` |
+
+**When to use which:** optimistic (`@Version`) when conflicts are rare and edits span user think time
+(the version travels through the DTO); pessimistic for hot rows (stock, balances, counters) and work queues
+(`SKIP LOCKED`). Never hold a pessimistic lock across a user interaction.
 
 ## What surprised me while building it
 
@@ -70,6 +95,13 @@ curl -X PUT localhost:8080/api/orders/1/status -H 'Content-Type: application/jso
 - **`CustomerOrder::count` compiles, then fails at runtime.** Panache only enhances direct static calls.
 - **Awaitility runs assertions on another thread**, which has no CDI request context, so database reads there need
   `QuarkusTransaction.requiringNew()`.
+- **Three different exception types for "someone else changed it":** `OptimisticLockException` (`@Version`),
+  Hibernate's `OptimisticEntityLockException` (`LockModeType.OPTIMISTIC`) and `PessimisticLockException`
+  (`REPEATABLE READ` serialization failure, lock timeouts). A single 409 mapper or `retryOn` covers only one of them.
+- **Hibernate 8 honours the millisecond lock-timeout hint on PostgreSQL**, which has no `FOR UPDATE WAIT n`.
+  Plenty of older answers online claim it is ignored there, so this is worth checking on your own version.
+- **Quarkus REST unwraps `RollbackException`**, so a conflict found at commit still reaches the 409 mapper.
+  Plain Java callers are not that lucky.
 - **Quarkus 4 moved to Jackson 3** (`tools.jackson.*`, unchecked exceptions), and SmallRye 5 renamed the in-memory
   test connector to `smallrye-testing`.
 
@@ -84,6 +116,8 @@ curl -X PUT localhost:8080/api/orders/1/status -H 'Content-Type: application/jso
 | `@Transactional(rollbackFor=…)` | `@Transactional(rollbackOn=…)` |
 | `@TransactionalEventListener(AFTER_COMMIT)` | `@Observes(during = TransactionPhase.AFTER_SUCCESS)` |
 | `@Async` | `ManagedExecutor` |
+| Spring Retry `@Retryable` | SmallRye Fault Tolerance `@Retry` (mind the interceptor order, #23) |
+| Spring Data `@Lock(PESSIMISTIC_WRITE)` | Panache `.withLock(LockModeType.PESSIMISTIC_WRITE)` / `findById(id, lockMode)` |
 | Reactor `Mono` / `Flux` | Mutiny `Uni` / `Multi` |
 | `@KafkaListener` | `@Incoming` |
 | `@SpringBootTest` | `@QuarkusTest` |

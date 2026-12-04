@@ -17,7 +17,14 @@ import jakarta.inject.Inject;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import jakarta.persistence.LockModeType;
+
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.awaitility.Awaitility.await;
@@ -55,6 +62,48 @@ class OutboxAndMessagingTest {
 
         assertTrue(sink.sent().stream().anyMatch(m -> m.getPayload().contains("\"orderId\":" + id)));
         assertEquals(0, OutboxEvent.count("aggregateId = ?1 and publishedAt is null", String.valueOf(id)));
+    }
+
+    @Test
+    @DisplayName("#17 SKIP LOCKED on PostgreSQL: the relay skips rows another pod has claimed instead of waiting")
+    void skipLockedSharesWorkAcrossPods() throws Exception {
+        TestOutgoing<String> sink = connector.sink("order-events");
+        sink.clear();
+        String claimed = String.valueOf(orders.create(TestData.order(1)).id());
+        String free = String.valueOf(orders.create(TestData.order(1)).id());
+
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService otherPod = Executors.newSingleThreadExecutor();
+        try {
+            // "Pod 2" is in the middle of publishing the first event: it holds the row lock.
+            Future<?> pod2 = otherPod.submit(() -> QuarkusTransaction.requiringNew().run(() -> {
+                OutboxEvent.find("aggregateId", claimed).withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
+                locked.countDown();
+                try {
+                    release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+            assertTrue(locked.await(10, TimeUnit.SECONDS));
+
+            long start = System.nanoTime();
+            relay.publishPending(); // "pod 1"
+            assertTrue(Duration.ofNanos(System.nanoTime() - start).toMillis() < 2_000, "did not wait for the lock");
+
+            assertTrue(sink.sent().stream().anyMatch(m -> m.getPayload().contains("\"orderId\":" + free)));
+            assertFalse(sink.sent().stream().anyMatch(m -> m.getPayload().contains("\"orderId\":" + claimed)),
+                    "the claimed row was skipped, not published twice");
+
+            release.countDown();
+            pod2.get(10, TimeUnit.SECONDS);
+            relay.publishPending(); // pod 2 "crashed" without publishing: the row is picked up later
+            assertEquals(0, OutboxEvent.count("aggregateId = ?1 and publishedAt is null", claimed));
+        } finally {
+            release.countDown();
+            otherPod.shutdownNow();
+        }
     }
 
     @Test

@@ -21,6 +21,10 @@ public class OrderLine extends PanacheEntity {
     @Column(nullable = false, precision = 12, scale = 2)
     public BigDecimal unitPrice;
 
+    /** Set when the line leaves the warehouse. Used by the aggregate-locking pitfalls (#26, #27). */
+    @Column(nullable = false)
+    public boolean shipped;
+
     /** @ManyToOne is EAGER by default in JPA. Always make it LAZY explicitly. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "order_id")
